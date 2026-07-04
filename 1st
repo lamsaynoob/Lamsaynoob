@@ -1,0 +1,274 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+local enableName = false
+local enableHighlight = false
+local rainbow = false
+local hue = 0
+local menuVisible = false
+
+local espData = {}
+local toggleBtn = nil
+local frame = nil
+local dragging = false
+local dragOffset = Vector2.new()
+local sg = nil
+
+local function getColor()
+    if rainbow then
+        return Color3.fromHSV(hue % 1, 1, 1)
+    else
+        return Color3.fromRGB(255, 0, 0)
+    end
+end
+
+local function createESP(player)
+    if player == LocalPlayer then return end
+    local char = player.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    
+    local data = {}
+    
+    local highlight = Instance.new("Highlight")
+    highlight.Parent = char
+    highlight.FillTransparency = 0.5
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Enabled = enableHighlight
+    data.highlight = highlight
+    
+    local billboard = Instance.new("BillboardGui")
+    billboard.Parent = char
+    billboard.Adornee = root
+    billboard.Size = UDim2.new(0, 200, 0, 50)
+    billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Enabled = enableName
+    
+    local label = Instance.new("TextLabel")
+    label.Parent = billboard
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = player.Name
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    label.TextStrokeTransparency = 0.5
+    data.billboard = billboard
+    data.label = label
+    
+    espData[player] = data
+    local color = getColor()
+    if highlight then
+        highlight.FillColor = color
+        highlight.OutlineColor = color
+    end
+    if label then
+        label.TextColor3 = color
+    end
+end
+
+local function removeESP(player)
+    local data = espData[player]
+    if data then
+        if data.highlight then data.highlight:Destroy() end
+        if data.billboard then data.billboard:Destroy() end
+        espData[player] = nil
+    end
+end
+
+local function updateAll()
+    for _, player in ipairs(Players:GetPlayers()) do
+        removeESP(player)
+        if enableName or enableHighlight then
+            createESP(player)
+        end
+    end
+end
+
+local function refreshColors()
+    local color = getColor()
+    for _, data in pairs(espData) do
+        if data.highlight then
+            data.highlight.FillColor = color
+            data.highlight.OutlineColor = color
+        end
+        if data.label then
+            data.label.TextColor3 = color
+        end
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        wait(0.5)
+        removeESP(player)
+        if enableName or enableHighlight then
+            createESP(player)
+        end
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    removeESP(player)
+end)
+
+RunService.Heartbeat:Connect(function(dt)
+    if rainbow then
+        hue = (hue + dt * 0.2) % 1
+        refreshColors()
+    end
+end)
+
+local function showNotification(title, text, duration)
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+        Title = title,
+        Text = text,
+        Duration = duration or 3
+    })
+end
+
+local function createUI()
+    sg = Instance.new("ScreenGui")
+    sg.Parent = game:GetService("CoreGui")
+    sg.Name = "ESP_UI"
+    sg.ResetOnSpawn = false
+    
+    -- Nút toggle (hình tròn với chữ ":3") - có thể kéo thả
+    toggleBtn = Instance.new("TextButton")
+    toggleBtn.Parent = sg
+    toggleBtn.Size = UDim2.new(0, 60, 0, 60)
+    toggleBtn.Position = UDim2.new(0.9, 0, 0.1, 0)
+    toggleBtn.Text = ":3"
+    toggleBtn.TextColor3 = Color3.new(1, 1, 1)
+    toggleBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    toggleBtn.BackgroundTransparency = 0.2
+    toggleBtn.BorderSizePixel = 0
+    toggleBtn.TextScaled = true
+    local toggleCorner = Instance.new("UICorner")
+    toggleCorner.Parent = toggleBtn
+    toggleCorner.CornerRadius = UDim.new(1, 0)
+    
+    -- Xử lý kéo thả
+    toggleBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragOffset = Vector2.new(input.Position.X - toggleBtn.AbsolutePosition.X, input.Position.Y - toggleBtn.AbsolutePosition.Y)
+        end
+    end)
+    
+    toggleBtn.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            if dragging then
+                local newX = (input.Position.X - dragOffset.X) / sg.AbsoluteSize.X
+                local newY = (input.Position.Y - dragOffset.Y) / sg.AbsoluteSize.Y
+                toggleBtn.Position = UDim2.new(newX, 0, newY, 0)
+            end
+        end
+    end)
+    
+    toggleBtn.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+    
+    -- Menu chính (ẩn ban đầu)
+    frame = Instance.new("Frame")
+    frame.Parent = sg
+    frame.Size = UDim2.new(0, 280, 0, 220)
+    frame.Position = UDim2.new(0.8, -200, 0.25, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    frame.BackgroundTransparency = 0.3
+    frame.BorderSizePixel = 0
+    frame.Visible = false
+    local corner = Instance.new("UICorner")
+    corner.Parent = frame
+    corner.CornerRadius = UDim.new(0, 12)
+    
+    local title = Instance.new("TextLabel")
+    title.Parent = frame
+    title.Size = UDim2.new(1, 0, 0, 40)
+    title.Position = UDim2.new(0, 0, 0, 5)
+    title.BackgroundTransparency = 1
+    title.Text = "ESP CONTROL"
+    title.TextColor3 = Color3.new(1, 1, 1)
+    title.TextScaled = true
+    title.Font = Enum.Font.GothamBold
+    
+    local function makeBtn(text, x, y, w, h, cb)
+        local btn = Instance.new("TextButton")
+        btn.Parent = frame
+        btn.Size = UDim2.new(0, w or 80, 0, h or 40)
+        btn.Position = UDim2.new(x, 0, y, 0)
+        btn.Text = text
+        btn.TextColor3 = Color3.new(1, 1, 1)
+        btn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+        btn.BackgroundTransparency = 0.2
+        btn.BorderSizePixel = 0
+        btn.TextScaled = true
+        local c = Instance.new("UICorner")
+        c.Parent = btn
+        c.CornerRadius = UDim.new(0, 8)
+        btn.MouseButton1Click:Connect(cb)
+        return btn
+    end
+    
+    local function setActive(btn, active)
+        btn.BackgroundColor3 = active and Color3.fromRGB(0, 200, 0) or Color3.fromRGB(60, 60, 60)
+    end
+    
+    local btnName = makeBtn("Tên", 0.1, 0.25, 80, 40)
+    setActive(btnName, enableName)
+    btnName.MouseButton1Click:Connect(function()
+        enableName = not enableName
+        setActive(btnName, enableName)
+        updateAll()
+    end)
+    
+    local btnHighlight = makeBtn("Màu", 0.1, 0.5, 80, 40)
+    setActive(btnHighlight, enableHighlight)
+    btnHighlight.MouseButton1Click:Connect(function()
+        enableHighlight = not enableHighlight
+        setActive(btnHighlight, enableHighlight)
+        updateAll()
+    end)
+    
+    local btnBoth = makeBtn("Cả 2", 0.1, 0.75, 80, 40)
+    btnBoth.MouseButton1Click:Connect(function()
+        enableName = true
+        enableHighlight = true
+        setActive(btnName, true)
+        setActive(btnHighlight, true)
+        updateAll()
+    end)
+    
+    local btnRainbow = makeBtn("🌈", 0.7, 0.25, 60, 40)
+    setActive(btnRainbow, rainbow)
+    btnRainbow.MouseButton1Click:Connect(function()
+        rainbow = not rainbow
+        setActive(btnRainbow, rainbow)
+        if not rainbow then
+            refreshColors()
+        end
+    end)
+    
+    -- Toggle menu khi bấm nút tròn
+    toggleBtn.MouseButton1Click:Connect(function()
+        menuVisible = not menuVisible
+        frame.Visible = menuVisible
+        toggleBtn.Text = menuVisible and "✕" or ":3"
+        toggleBtn.BackgroundColor3 = menuVisible and Color3.fromRGB(200, 0, 0) or Color3.fromRGB(50, 50, 50)
+    end)
+end
+
+createUI()
+updateAll()
+
+-- Hiển thị thông báo khi script chạy
+showNotification("LAMSAYNOOB", "Enjoy script!", 5)
+wait(0.5)
+showNotification("LAMSAYNOOB", "Kéo thả nút :3 để di chuyển", 3)
